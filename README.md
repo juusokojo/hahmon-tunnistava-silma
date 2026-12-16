@@ -14,6 +14,8 @@ pip install -r requirements-dev.txt
 
 python -m silma --demo      # synteettinen kohde, ei kameraa
 python -m silma             # listaa kamerat ja kysyy, mitä käytetään
+python -m silma --window    # ikkunassa koko ruudun sijaan
+python -m silma --size 500  # kevyempi laskenta, jos silmä nykii
 python -m silma --camera 1  # kamera 1 suoraan, ilman valikkoa
 python -m silma --no-person # vain kasvot, ei hahmontunnistusta
 python -m silma --video tiedosto.mp4 --headless --record tulos.mp4
@@ -24,15 +26,42 @@ Kameravalikko muistaa edellisen valinnan (Enter valitsee sen). macOS ei
 kerro, mikä kameranimi vastaa mitäkin numeroa, joten nimet näytetään
 erikseen vihjeenä; oikea kamera näkyy varmimmin simulaattori-ikkunasta.
 
-Simulaattori-ikkunassa: `a/d/w/s` kiertää katselukulmaa, `r` palauttaa,
-`b` räpäyttää, `c` kalibroi, `x` poistaa kalibroinnin, `q` lopettaa.
+Silmä avautuu koko ruudun kokoisena, ja kamerakuva näkyy pienenä
+vasemmassa yläkulmassa. Näppäimet:
+
+| Näppäin | Toiminto |
+|---|---|
+| `q` / `Esc` | lopeta |
+| `f` | koko ruutu ↔ ikkuna |
+| `h` | piilota/näytä kamerakuva ja tekstit (pelkkä silmä) |
+| `b` | räpäytä |
+| `c` / `x` | kalibroi / poista kalibrointi |
+| `a/d/w/s`, `r` | kierrä katselukulmaa, palauta |
+
+Tallennus (`--record`) ja `--headless` käyttävät kiinteän kokoista
+näkymää, jossa kamerakuva ja silmä ovat vierekkäin.
 
 **Kalibrointi (`c`)**: ruudulla piirretty silmä näyttää katsovan sinua vain,
-kun pupilli on keskellä (Mona Lisa -ilmiö). Koska läppärin kamera on näytön
-yläreunassa ja kasvot yleensä kuvan yläosassa, fyysisesti oikea katse
-näyttää ruudulla menevän ohitsesi yläviistoon. Istu normaalisti, katso
-silmää ja paina `c`: kohta tallentuu nollakohdaksi ja muistetaan
-seuraavalla kerralla. Oikeassa 3D-lelussa ilmiötä ei ole.
+kun pupilli on keskellä (Mona Lisa -ilmiö). Istu normaalisti, katso silmää
+ja paina `c`. Kalibrointi tallentaa sijaintisi (sivu- ja pystysuunnassa),
+ei kulmaa, joten silmä katsoo sinua myös kauempaa: kulma loivenee
+etäisyyden kasvaessa. Etäisyys arvioidaan silmiesi välisestä etäisyydestä
+kamerakuvassa. Oletusgeometria vastaa MacBookia (kamera ~10 cm silmän
+yläpuolella). Oikeassa 3D-lelussa Mona Lisa -ilmiötä ei ole.
+
+## Naama: kaksi silmää
+
+```sh
+python -m naama             # samat valinnat ja näppäimet kuin silmällä
+```
+
+![Naama: suoraan, sivulle, lähellä (silmät kääntyvät sisäänpäin), luomet puoliksi](docs/naama.jpg)
+
+Naamassa on täsmälleen sama silmä kahdesti, ellipsoidin muotoisessa päässä.
+Silmät räpäyttävät ja hyppäävät yhtä aikaa, mutta kumpikin kääntyy omasta
+paikastaan kohti katsojaa: lähellä olevaa katsoessaan silmät kääntyvät
+hieman sisäänpäin, kaukana ne ovat lähes yhdensuuntaiset. Tunnistus,
+käytös, kalibrointi ja koko ruudun näkymä ovat yhteisiä silmän kanssa.
 
 ## Rakenne
 
@@ -46,6 +75,8 @@ seuraavalla kerralla. Oikeassa 3D-lelussa ilmiötä ei ole.
 | `silma/renderer.py` | 3D-simulaattori (numpy-säteenseuranta, ei GPU-riippuvuuksia) |
 | `silma/servos.py` | Tila → servokulmat (PCA9685), **ei vielä testattu raudalla** |
 | `silma/config.py` | Kaikki säädettävät parametrit ja koordinaatisto |
+| `silma/display.py` | Koko ruudun näkymä ja ikkuna |
+| `naama/renderer.py` | Pää ja kaksi silmää, silmien kääntyminen kohti katsojaa |
 
 Ohjainlogiikka (`behavior.py`) tuottaa saman `EyeState`-tilan sekä
 simulaattorille että servoille, joten simulaattorissa viritetty
