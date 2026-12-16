@@ -42,11 +42,12 @@ Tallennus (`--record`) ja `--headless` käyttävät kiinteän kokoista
 näkymää, jossa kamerakuva ja silmä ovat vierekkäin.
 
 **Kalibrointi (`c`)**: ruudulla piirretty silmä näyttää katsovan sinua vain,
-kun pupilli on keskellä (Mona Lisa -ilmiö). Koska läppärin kamera on näytön
-yläreunassa ja kasvot yleensä kuvan yläosassa, fyysisesti oikea katse
-näyttää ruudulla menevän ohitsesi yläviistoon. Istu normaalisti, katso
-silmää ja paina `c`: kohta tallentuu nollakohdaksi ja muistetaan
-seuraavalla kerralla. Oikeassa 3D-lelussa ilmiötä ei ole.
+kun pupilli on keskellä (Mona Lisa -ilmiö). Istu normaalisti, katso silmää
+ja paina `c`. Kalibrointi tallentaa sijaintisi (sivu- ja pystysuunnassa),
+ei kulmaa, joten silmä katsoo sinua myös kauempaa: kulma loivenee
+etäisyyden kasvaessa. Etäisyys arvioidaan silmiesi välisestä etäisyydestä
+kamerakuvassa. Oletusgeometria vastaa MacBookia (kamera ~10 cm silmän
+yläpuolella). Oikeassa 3D-lelussa Mona Lisa -ilmiötä ei ole.
 
 ## Rakenne
 

@@ -191,18 +191,39 @@ def test_tracker_priority_facing_face_then_any_face_then_person():
     assert _tracker([], []).update(FRAME) is None
 
 
-def test_calibration_offsets_target_and_persists(tmp_path):
-    from silma.calibration import apply_calibration, load_calibration, save_calibration
+def _target_at(x, y, z):
+    from silma.face_tracker import Target
 
-    offset = (radians(-5), radians(15))
-    assert apply_calibration(None, offset) is None
-    yaw, pitch = apply_calibration(offset, offset)  # kalibrointikohdassa -> suoraan eteen
-    assert yaw == pytest.approx(0) and pitch == pytest.approx(0)
+    return Target(position_m=(x, y, z), yaw=atan2(x, z), pitch=atan2(y, z))
+
+
+def test_calibration_holds_when_viewer_moves_further_away():
+    from silma.calibration import apply_calibration, calibration_point
+
+    # Katsoja 0,6 m päässä, 10 cm silmän yläpuolella -> kalibroidaan.
+    near = _target_at(0.0, 0.10, 0.6)
+    cal = calibration_point(near)
+    assert apply_calibration(near, cal) == pytest.approx((0.0, 0.0))
+    # Peruuttaa samalla korkeudella 2 metriin: silmä katsoo yhä suoraan häneen
+    # (kiinteä kulmakorjaus olisi kääntänyt katseen ~10° alas, ohi).
+    far = _target_at(0.0, 0.10, 2.0)
+    assert apply_calibration(far, cal) == pytest.approx((0.0, 0.0))
+    # Sama 30 cm sivuttaisliike: kulma loivenee etäisyyden kasvaessa.
+    yaw_near = apply_calibration(_target_at(0.3, 0.10, 0.6), cal)[0]
+    yaw_far = apply_calibration(_target_at(0.3, 0.10, 2.0), cal)[0]
+    assert degrees(yaw_near) == pytest.approx(26.6, abs=0.1)
+    assert degrees(yaw_far) == pytest.approx(8.5, abs=0.1)
+
+
+def test_calibration_persists_and_ignores_old_angle_format(tmp_path):
+    from silma.calibration import NONE, load_calibration, save_calibration
 
     f = tmp_path / "kal.json"
-    assert load_calibration(f) == (0.0, 0.0)  # ei tiedostoa -> ei kalibrointia
-    save_calibration(offset, f)
-    assert load_calibration(f) == pytest.approx(offset)
+    assert load_calibration(f) == NONE  # ei tiedostoa -> ei kalibrointia
+    save_calibration((0.02, 0.1), f)
+    assert load_calibration(f) == pytest.approx((0.02, 0.1))
+    f.write_text('{"yaw": 0.1, "pitch": 0.2}')  # vanha kulmamuoto
+    assert load_calibration(f) == NONE
 
 
 def test_fullscreen_layout_eye_fills_height_and_camera_in_corner():

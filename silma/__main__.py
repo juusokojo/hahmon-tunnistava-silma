@@ -19,7 +19,7 @@ import cv2
 import numpy as np
 
 from .behavior import EyeController
-from .calibration import apply_calibration, load_calibration, save_calibration
+from .calibration import NONE, apply_calibration, calibration_point, load_calibration, save_calibration
 from .config import EyeConfig
 from .display import FULLSCREEN_FOV_DEG, compose_fullscreen, open_window, set_fullscreen, window_size
 from .renderer import EyeRenderer
@@ -114,8 +114,8 @@ def main():
     sim_t = 0.0
     # Kalibrointi koskee vain livekameraa (ei demoa eikä videotiedostoja).
     live = not (synthetic or args.video)
-    calibration = load_calibration() if live else (0.0, 0.0)
-    raw_target = None
+    calibration = load_calibration() if live else NONE
+    raw_target = None  # viimeisin kohde ennen kalibrointia (face_tracker.Target)
     if live and not args.headless:
         print("Vinkki: jos silmä katsoo ohitsesi, istu normaalisti, katso silmää ja paina c.")
     last = time.monotonic()
@@ -133,6 +133,7 @@ def main():
         sim_t += dt
 
         cam_view = None
+        raw_target = None
         if synthetic:
             target = synthetic.update(dt)
         else:
@@ -140,10 +141,8 @@ def main():
             if not ok:
                 break
             found = tracker.update(frame)
-            target = None
             if found is not None:
-                tgt = found.target
-                target = (tgt.yaw, tgt.pitch)
+                tgt = raw_target = found.target
                 # Vihreä = katsoo kameraan, keltainen = kasvot sivulta, oranssi = hahmo.
                 color = {MODE_FACING: (0, 255, 0), MODE_PERSON: (0, 140, 255)}.get(found.mode, (0, 220, 255))
                 x, y, bw, bh = (int(v) for v in found.box)
@@ -151,9 +150,8 @@ def main():
                 cv2.circle(frame, tuple(int(v) for v in found.point), 4, (0, 0, 255), -1)
                 _overlay(frame, [found.mode, f"etaisyys ~{tgt.position_m[2]:.1f} m"])
             cam_view = frame
+            target = apply_calibration(raw_target, calibration)
 
-        raw_target = target
-        target = apply_calibration(target, calibration)
         state = controller.update(target, dt)
         if servo_out:
             servo_out.apply(state)
@@ -163,7 +161,7 @@ def main():
                 f"yaw {np.degrees(state.yaw):+5.1f}  pitch {np.degrees(state.pitch):+5.1f}",
                 f"luomi {state.lid_open:.2f}  {'seuraa' if state.tracking else 'etsii'}",
             ]
-            + (["kalibroitu (x poistaa)"] if calibration != (0.0, 0.0) else [])
+            + (["kalibroitu (x poistaa)"] if calibration != NONE else [])
             + ([f"{fps:4.1f} fps"] if not fixed_dt else [])
         )
 
@@ -205,10 +203,10 @@ def main():
             elif key == ord("b"):
                 controller.blink.trigger()
             elif key == ord("c") and raw_target is not None and live:
-                calibration = raw_target
+                calibration = calibration_point(raw_target)
                 save_calibration(calibration)
             elif key == ord("x") and live:
-                calibration = (0.0, 0.0)
+                calibration = NONE
                 save_calibration(calibration)
 
         if args.seconds and sim_t >= args.seconds:

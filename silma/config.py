@@ -24,8 +24,11 @@ class CameraConfig:
     # Raspberry Pi Camera Module 3 ~66°, laajakulmaversio ~102°.
     hfov_deg: float = 66.0
     # Kameran sijainti silmämunan keskipisteeseen nähden (metreinä).
-    # Kamera on silmän yläpuolella -> y > 0.
-    offset_m: tuple = (0.0, 0.05, 0.0)
+    # Kamera on silmän yläpuolella -> y > 0. Oletus vastaa MacBookia:
+    # kamera näytön yläreunan keskellä, silmä ruudun keskellä, jolloin väli
+    # on noin puolet näytön korkeudesta (13–16" MacBook: 19–22 cm -> ~10 cm).
+    # Fyysisessä lelussa väli mitataan (esim. 0.05).
+    offset_m: tuple = (0.0, 0.10, 0.0)
     # True, jos kamerakuva on peilattu (esim. jotkin web-kamerat/ajurit).
     mirrored: bool = False
 
