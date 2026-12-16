@@ -13,7 +13,7 @@ Näppäimet:
 
 import argparse
 import time
-from math import cos, radians, sin
+from math import cos, exp, radians, sin
 
 import cv2
 import numpy as np
@@ -34,10 +34,12 @@ class SyntheticTarget:
 
     def __init__(self):
         self.t = 0.0
+        self.distance = 1.0
 
     def update(self, dt):
         self.t += dt
         t = self.t
+        self.distance = 0.9 + 0.6 * sin(t * 0.3)  # 0,3–1,5 m (näkyy naaman silmien kääntymisenä)
         if 6.0 < t % 14.0 < 9.0:
             return None  # kasvot poissa näkyvistä -> silmä vilkuilee
         yaw = radians(25) * sin(t * 0.7) + (radians(10) if int(t / 3) % 2 else 0)
@@ -45,13 +47,30 @@ class SyntheticTarget:
         return yaw, pitch
 
 
+class SingleEye:
+    """Näkymä, jossa on yksi silmä. Naama (python -m naama) käyttää samaa
+    sovellusta omalla näkymällään, jossa on pää ja kaksi silmää."""
+
+    def __init__(self, size: int, big_layout: bool):
+        # Koko ruudulla silmä zoomataan täyttämään ruudun korkeus.
+        self.renderer = EyeRenderer(size, fov_deg=FULLSCREEN_FOV_DEG if big_layout else 30.0)
+
+    def set_view(self, view_yaw: float, view_pitch: float) -> None:
+        self.scene.set_view(view_yaw, view_pitch)
+
+    def render(self, state, distance: float):
+        return self.renderer.render(state)
+
+
 def _overlay(img, lines):
     for i, text in enumerate(lines):
         cv2.putText(img, text, (8, 20 + 18 * i), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
 
 
-def main():
-    ap = argparse.ArgumentParser(description="Kasvoja seuraava silmä – simulaattori")
+def main(make_scene=SingleEye, title: str = "silma", description: str = "Kasvoja seuraava silmä – simulaattori"):
+    """`make_scene(koko, big_layout)` palauttaa näkymän, jolla on
+    set_view(yaw, pitch) ja render(tila, etäisyys_m) -> neliökuva."""
+    ap = argparse.ArgumentParser(description=description)
     ap.add_argument("--camera", type=int, help="kameran numero (ohittaa valintavalikon)")
     ap.add_argument("--video", help="videotiedosto kameran sijaan")
     ap.add_argument("--demo", action="store_true", help="synteettinen kohde, ei kameraa")
@@ -81,7 +100,7 @@ def main():
     big_layout = not (args.headless or args.record)
     fullscreen = big_layout and not args.window
     size = args.size or (720 if big_layout else 400)
-    renderer = EyeRenderer(size, fov_deg=FULLSCREEN_FOV_DEG if big_layout else 30.0)
+    scene = make_scene(size, big_layout)
     panel = 400
     servo_out = None
     if args.servos:
@@ -121,8 +140,11 @@ def main():
     last = time.monotonic()
     fps = 0.0
     show_camera = True
+    # Katsojan etäisyys (m), tasoitettuna. Kaksisilmäinen naama kääntää
+    # silmiä sen mukaan hieman sisäänpäin; kun ketään ei näy, arvo säilyy.
+    distance = 1.0
     if not args.headless:
-        open_window(fullscreen, WINDOW_SIZE)
+        open_window(fullscreen, WINDOW_SIZE, title)
 
     while True:
         now = time.monotonic()
@@ -136,6 +158,7 @@ def main():
         raw_target = None
         if synthetic:
             target = synthetic.update(dt)
+            distance = synthetic.distance
         else:
             ok, frame = cap.read()
             if not ok:
@@ -151,11 +174,13 @@ def main():
                 _overlay(frame, [found.mode, f"etaisyys ~{tgt.position_m[2]:.1f} m"])
             cam_view = frame
             target = apply_calibration(raw_target, calibration)
+            if raw_target is not None:
+                distance += (raw_target.position_m[2] - distance) * (1 - exp(-4.0 * dt))
 
         state = controller.update(target, dt)
         if servo_out:
             servo_out.apply(state)
-        eye = renderer.render(state)
+        eye = scene.render(state, distance)
         info = (
             [
                 f"yaw {np.degrees(state.yaw):+5.1f}  pitch {np.degrees(state.pitch):+5.1f}",
@@ -166,7 +191,7 @@ def main():
         )
 
         if big_layout:
-            out = compose_fullscreen(eye, cam_view, info, window_size(WINDOW_SIZE), show_camera)
+            out = compose_fullscreen(eye, cam_view, info, window_size(WINDOW_SIZE, title), show_camera)
         else:
             side = cv2.resize(eye, (panel, panel)) if eye.shape[0] != panel else eye.copy()
             _overlay(side, info)
@@ -182,7 +207,7 @@ def main():
             writer.write(out)
 
         if not args.headless:
-            cv2.imshow("silma", out)
+            cv2.imshow(title, out)
             key = cv2.waitKey(1) & 0xFF
             if key in (ord("q"), 27):
                 break
@@ -191,13 +216,13 @@ def main():
             if key in moves:
                 view_yaw += moves[key][0]
                 view_pitch = max(-1.2, min(1.2, view_pitch + moves[key][1]))
-                renderer.set_view(view_yaw, view_pitch)
+                scene.set_view(view_yaw, view_pitch)
             elif key == ord("r"):
                 view_yaw = view_pitch = 0.0
-                renderer.set_view(0, 0)
+                scene.set_view(0, 0)
             elif key == ord("f") and big_layout:
                 fullscreen = not fullscreen
-                set_fullscreen(fullscreen)
+                set_fullscreen(fullscreen, title)
             elif key == ord("h"):
                 show_camera = not show_camera
             elif key == ord("b"):

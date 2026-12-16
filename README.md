@@ -49,6 +49,20 @@ etäisyyden kasvaessa. Etäisyys arvioidaan silmiesi välisestä etäisyydestä
 kamerakuvassa. Oletusgeometria vastaa MacBookia (kamera ~10 cm silmän
 yläpuolella). Oikeassa 3D-lelussa Mona Lisa -ilmiötä ei ole.
 
+## Naama: kaksi silmää
+
+```sh
+python -m naama             # samat valinnat ja näppäimet kuin silmällä
+```
+
+![Naama: suoraan, sivulle, lähellä (silmät kääntyvät sisäänpäin), luomet puoliksi](docs/naama.jpg)
+
+Naamassa on täsmälleen sama silmä kahdesti, ellipsoidin muotoisessa päässä.
+Silmät räpäyttävät ja hyppäävät yhtä aikaa, mutta kumpikin kääntyy omasta
+paikastaan kohti katsojaa: lähellä olevaa katsoessaan silmät kääntyvät
+hieman sisäänpäin, kaukana ne ovat lähes yhdensuuntaiset. Tunnistus,
+käytös, kalibrointi ja koko ruudun näkymä ovat yhteisiä silmän kanssa.
+
 ## Rakenne
 
 | Moduuli | Tehtävä |
@@ -61,6 +75,8 @@ yläpuolella). Oikeassa 3D-lelussa Mona Lisa -ilmiötä ei ole.
 | `silma/renderer.py` | 3D-simulaattori (numpy-säteenseuranta, ei GPU-riippuvuuksia) |
 | `silma/servos.py` | Tila → servokulmat (PCA9685), **ei vielä testattu raudalla** |
 | `silma/config.py` | Kaikki säädettävät parametrit ja koordinaatisto |
+| `silma/display.py` | Koko ruudun näkymä ja ikkuna |
+| `naama/renderer.py` | Pää ja kaksi silmää, silmien kääntyminen kohti katsojaa |
 
 Ohjainlogiikka (`behavior.py`) tuottaa saman `EyeState`-tilan sekä
 simulaattorille että servoille, joten simulaattorissa viritetty

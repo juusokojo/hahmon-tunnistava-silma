@@ -50,24 +50,24 @@ def _background(w: int, h: int):
     return np.ascontiguousarray(np.broadcast_to(column, (h, w, 3)))
 
 
-def open_window(fullscreen: bool, size: tuple) -> None:
+def open_window(fullscreen: bool, size: tuple, name: str = WINDOW) -> None:
     # FREERATIO: ikkuna ei lukitu ensimmäisen kuvan kuvasuhteeseen, joten
     # sen koko kertoo ruudun koon ja kuva tehdään juuri sen kokoiseksi.
     # GUI_NORMAL piilottaa Linuxin Qt-työkalurivin (macOS:llä sitä ei ole).
-    cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO | cv2.WINDOW_GUI_NORMAL)
-    cv2.resizeWindow(WINDOW, *size)
-    set_fullscreen(fullscreen)
+    cv2.namedWindow(name, cv2.WINDOW_NORMAL | cv2.WINDOW_FREERATIO | cv2.WINDOW_GUI_NORMAL)
+    cv2.resizeWindow(name, *size)
+    set_fullscreen(fullscreen, name)
 
 
-def set_fullscreen(on: bool) -> None:
-    cv2.setWindowProperty(WINDOW, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN if on else cv2.WINDOW_NORMAL)
+def set_fullscreen(on: bool, name: str = WINDOW) -> None:
+    cv2.setWindowProperty(name, cv2.WND_PROP_FULLSCREEN, cv2.WINDOW_FULLSCREEN if on else cv2.WINDOW_NORMAL)
 
 
-def window_size(fallback: tuple) -> tuple:
+def window_size(fallback: tuple, name: str = WINDOW) -> tuple:
     """Ikkunan nykyinen sisäkoko. Koko ruudun tilaan siirtyminen kestää
     macOS:llä hetken, joten kokoa kysytään joka kuvalla."""
     try:
-        _, _, w, h = cv2.getWindowImageRect(WINDOW)
+        _, _, w, h = cv2.getWindowImageRect(name)
     except cv2.error:
         return fallback
     return (w, h) if w > 200 and h > 200 else fallback
