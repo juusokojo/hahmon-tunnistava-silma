@@ -14,6 +14,8 @@ pip install -r requirements-dev.txt
 
 python -m silma --demo      # synteettinen kohde, ei kameraa
 python -m silma             # listaa kamerat ja kysyy, mitä käytetään
+python -m silma --window    # ikkunassa koko ruudun sijaan
+python -m silma --size 500  # kevyempi laskenta, jos silmä nykii
 python -m silma --camera 1  # kamera 1 suoraan, ilman valikkoa
 python -m silma --no-person # vain kasvot, ei hahmontunnistusta
 python -m silma --video tiedosto.mp4 --headless --record tulos.mp4
@@ -24,8 +26,20 @@ Kameravalikko muistaa edellisen valinnan (Enter valitsee sen). macOS ei
 kerro, mikä kameranimi vastaa mitäkin numeroa, joten nimet näytetään
 erikseen vihjeenä; oikea kamera näkyy varmimmin simulaattori-ikkunasta.
 
-Simulaattori-ikkunassa: `a/d/w/s` kiertää katselukulmaa, `r` palauttaa,
-`b` räpäyttää, `c` kalibroi, `x` poistaa kalibroinnin, `q` lopettaa.
+Silmä avautuu koko ruudun kokoisena, ja kamerakuva näkyy pienenä
+vasemmassa yläkulmassa. Näppäimet:
+
+| Näppäin | Toiminto |
+|---|---|
+| `q` / `Esc` | lopeta |
+| `f` | koko ruutu ↔ ikkuna |
+| `h` | piilota/näytä kamerakuva ja tekstit (pelkkä silmä) |
+| `b` | räpäytä |
+| `c` / `x` | kalibroi / poista kalibrointi |
+| `a/d/w/s`, `r` | kierrä katselukulmaa, palauta |
+
+Tallennus (`--record`) ja `--headless` käyttävät kiinteän kokoista
+näkymää, jossa kamerakuva ja silmä ovat vierekkäin.
 
 **Kalibrointi (`c`)**: ruudulla piirretty silmä näyttää katsovan sinua vain,
 kun pupilli on keskellä (Mona Lisa -ilmiö). Koska läppärin kamera on näytön

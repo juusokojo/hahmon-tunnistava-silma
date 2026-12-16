@@ -72,6 +72,9 @@ class EyeRenderer:
         up = np.cross(right, forward)
 
         half = np.tan(self.fov / 2)
+        # Reunojen pehmennys noin yhden pikselin levyiseksi (kulmana pallon
+        # pinnalla), jotta reunat ovat terävät kuvan koosta riippumatta.
+        self._aa = 2 * half * self.distance / n
         s = np.linspace(-half, half, n)
         px, py = np.meshgrid(s, -s)
         dirs = forward + px[..., None] * right + py[..., None] * up
@@ -84,10 +87,21 @@ class EyeRenderer:
         self._lid_phi = np.arctan2(lid_p[..., 1], lid_p[..., 2]).astype(np.float32)
 
         view = -dirs
-        self._eye_shade = self._shade(eye_p / 1.0, view, 0.35, 60)
-        self._lid_shade = self._shade(lid_p / LID_R, view, 0.25, 20)
         grad = np.linspace(0, 1, n, dtype=np.float32)[:, None, None]
-        self._bg = (BG_TOP * (1 - grad) + BG_BOTTOM * grad) * np.ones((1, n, 1), np.float32)
+        bg = (BG_TOP * (1 - grad) + BG_BOTTOM * grad) * np.ones((1, n, 1), np.float32)
+
+        # Valaistus ei muutu kuvasta toiseen, joten valaistut värikerrokset
+        # lasketaan tässä kerran. render() vain sekoittaa niitä.
+        eye_m = self._eye_hit[..., None]
+        diffuse, spec = self._shade(eye_p / 1.0, view, 0.35, 60)
+        sclera = SCLERA * diffuse + spec
+        self._base = np.where(eye_m, sclera, bg).astype(np.float32)
+        self._pupil_delta = ((PUPIL * diffuse + spec - sclera) * eye_m).astype(np.float32)
+        self._iris_delta = ((IRIS * diffuse + spec - sclera) * eye_m).astype(np.float32)
+
+        diffuse, spec = self._shade(lid_p / LID_R, view, 0.25, 20)
+        self._lid_rgb = (LID * diffuse + spec).astype(np.float32)
+        self._lid_rim = (0.45 * LID * diffuse).astype(np.float32)
 
     @staticmethod
     def _shade(normal, view, spec_strength, shininess):
@@ -101,23 +115,19 @@ class EyeRenderer:
         )
 
     def render(self, state: EyeState) -> np.ndarray:
-        img = self._bg.copy()
+        aa = self._aa
 
-        # Silmämuna: paikalliset koordinaatit -> kulma pupillin akselista.
-        local = self._eye_p @ gaze_matrix(state.yaw, state.pitch).astype(np.float32)
-        cos_a = np.clip(local[..., 2], -1, 1)
-        ang = np.arccos(cos_a)
-        aa = radians(0.8)  # reunan pehmennys (antialiasointi)
-        color = np.broadcast_to(SCLERA, img.shape).copy()
+        # Silmämuna: kulma pupillin akselista verrataan kosinina (ei arccos).
+        cos_a = self._eye_p @ gaze_matrix(state.yaw, state.pitch).astype(np.float32)[:, 2]
+        img = self._base.copy()
         if IRIS_ANGLE > 0:
-            k = _smoothstep(IRIS_ANGLE + aa, IRIS_ANGLE - aa, ang)[..., None]
-            color = color * (1 - k) + IRIS * k
-        k = _smoothstep(PUPIL_ANGLE + aa, PUPIL_ANGLE - aa, ang)[..., None]
-        color = color * (1 - k) + PUPIL * k
-        diffuse, spec = self._eye_shade
-        eye_rgb = color * diffuse + spec
-        m = self._eye_hit
-        img[m] = eye_rgb[m]
+            k = _smoothstep(cos(IRIS_ANGLE + aa), cos(IRIS_ANGLE - aa), cos_a)
+            img += k[..., None] * self._iris_delta
+            pupil_delta = self._pupil_delta - self._iris_delta
+        else:
+            pupil_delta = self._pupil_delta
+        k = _smoothstep(cos(PUPIL_ANGLE + aa), cos(PUPIL_ANGLE - aa), cos_a)
+        img += k[..., None] * pupil_delta
 
         # Luomikuoret: peittävät, jos elevaatio on reunakulman ulkopuolella.
         phi = self._lid_phi
@@ -129,10 +139,8 @@ class EyeRenderer:
         rim = np.maximum(
             _smoothstep(state.upper_lid + edge_w, state.upper_lid, phi) * cover_up,
             _smoothstep(state.lower_lid - edge_w, state.lower_lid, phi) * cover_lo,
-        )[..., None]
-        diffuse, spec = self._lid_shade
-        lid_rgb = LID * diffuse * (1 - 0.45 * rim) + spec
-        c = cover[..., None]
-        img = img * (1 - c) + lid_rgb * c
+        )
+        lid = self._lid_rgb - rim[..., None] * self._lid_rim
+        img += cover[..., None] * (lid - img)
 
         return np.clip(img, 0, 255).astype(np.uint8)

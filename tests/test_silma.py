@@ -203,3 +203,24 @@ def test_calibration_offsets_target_and_persists(tmp_path):
     assert load_calibration(f) == (0.0, 0.0)  # ei tiedostoa -> ei kalibrointia
     save_calibration(offset, f)
     assert load_calibration(f) == pytest.approx(offset)
+
+
+def test_fullscreen_layout_eye_fills_height_and_camera_in_corner():
+    from silma.display import FULLSCREEN_FOV_DEG, INSET_FRACTION, MARGIN, compose_fullscreen
+
+    eye = EyeRenderer(120, fov_deg=FULLSCREEN_FOV_DEG).render(EyeState())
+    camera = np.full((480, 640, 3), (0, 0, 255), np.uint8)  # punainen
+    out = compose_fullscreen(eye, camera, ["info"], (1600, 900))
+    assert out.shape == (900, 1600, 3)
+    # Kamerakuva vasemmassa yläkulmassa, noin viidesosa ruudun leveydestä.
+    inset_w = int(1600 * INSET_FRACTION)
+    assert (out[MARGIN + 10, MARGIN + 10] == (0, 0, 255)).all()
+    assert not (out[MARGIN + 10, MARGIN + inset_w + 10] == (0, 0, 255)).all()
+    # Silmä keskellä: ruudun keskipiste on valkoista silmämunaa tai pupillia,
+    # ei taustaa, ja silmä ulottuu lähes koko korkeudelle.
+    center_col = out[:, 800].astype(int)
+    not_bg = np.abs(center_col - out[:, 5].astype(int)).sum(axis=1) > 30
+    assert not_bg.sum() > 0.7 * 900
+
+    hidden = compose_fullscreen(eye, camera, ["info"], (1600, 900), show_camera=False)
+    assert not (hidden[MARGIN + 10, MARGIN + 10] == (0, 0, 255)).all()

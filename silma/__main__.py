@@ -1,10 +1,12 @@
 """Käynnistys: python -m silma [--camera N | --video tiedosto | --demo] [--record out.mp4]
 
 Ilman --camera-valintaa ohjelma listaa kamerat ja kysyy, mitä käytetään.
+Silmä avautuu koko ruudun kokoisena; --window näyttää vanhan ikkunanäkymän.
 
-Näppäimet simulaattori-ikkunassa:
+Näppäimet:
   a/d, w/s  kierrä katselukulmaa     r  palauta näkymä
   b         räpäytä                   q / Esc  lopeta
+  f         koko ruutu / ikkuna       h  piilota / näytä kamerakuva
   c         kalibroi: "katso suoraan minuun tästä kohdasta"
   x         poista kalibrointi
 """
@@ -19,8 +21,12 @@ import numpy as np
 from .behavior import EyeController
 from .calibration import apply_calibration, load_calibration, save_calibration
 from .config import EyeConfig
+from .display import FULLSCREEN_FOV_DEG, compose_fullscreen, open_window, set_fullscreen, window_size
 from .renderer import EyeRenderer
 from .tracking import MODE_FACING, MODE_PERSON, Tracker
+
+
+WINDOW_SIZE = (960, 600)  # ikkunan koko, kun ei olla koko ruudun tilassa
 
 
 class SyntheticTarget:
@@ -53,7 +59,8 @@ def main():
     ap.add_argument("--headless", action="store_true", help="ei ikkunaa (käytä --record)")
     ap.add_argument("--record", help="tallenna video (mp4)")
     ap.add_argument("--seconds", type=float, default=0, help="lopeta N sekunnin jälkeen")
-    ap.add_argument("--size", type=int, default=400, help="simulaattorikuvan koko")
+    ap.add_argument("--window", action="store_true", help="ikkuna koko ruudun sijaan")
+    ap.add_argument("--size", type=int, help="silmän laskentatarkkuus pikseleinä (oletus 400, koko ruutu 720)")
     ap.add_argument("--no-person", action="store_true", help="vain kasvontunnistus, ei hahmoja")
     ap.add_argument("--servos", action="store_true", help="ohjaa myös PCA9685-servoja")
     args = ap.parse_args()
@@ -68,7 +75,14 @@ def main():
     cfg.camera.mirrored = args.mirrored
     cfg.person.enabled = not args.no_person
     controller = EyeController(cfg)
-    renderer = EyeRenderer(args.size)
+    # Näytöllä silmä täyttää ikkunan (koko ruutu tai tavallinen ikkuna) ja
+    # mukautuu sen kokoon. Tallenne tarvitsee kiinteän kuvakoon, joten se
+    # käyttää vanhaa asettelua: kamerakuva ja silmä vierekkäin.
+    big_layout = not (args.headless or args.record)
+    fullscreen = big_layout and not args.window
+    size = args.size or (720 if big_layout else 400)
+    renderer = EyeRenderer(size, fov_deg=FULLSCREEN_FOV_DEG if big_layout else 30.0)
+    panel = 400
     servo_out = None
     if args.servos:
         from .servos import ServoOutput
@@ -106,6 +120,9 @@ def main():
         print("Vinkki: jos silmä katsoo ohitsesi, istu normaalisti, katso silmää ja paina c.")
     last = time.monotonic()
     fps = 0.0
+    show_camera = True
+    if not args.headless:
+        open_window(fullscreen, WINDOW_SIZE)
 
     while True:
         now = time.monotonic()
@@ -133,7 +150,7 @@ def main():
                 cv2.rectangle(frame, (x, y), (x + bw, y + bh), color, 2)
                 cv2.circle(frame, tuple(int(v) for v in found.point), 4, (0, 0, 255), -1)
                 _overlay(frame, [found.mode, f"etaisyys ~{tgt.position_m[2]:.1f} m"])
-            cam_view = cv2.resize(frame, (int(frame.shape[1] * args.size / frame.shape[0]), args.size))
+            cam_view = frame
 
         raw_target = target
         target = apply_calibration(target, calibration)
@@ -141,16 +158,24 @@ def main():
         if servo_out:
             servo_out.apply(state)
         eye = renderer.render(state)
-        _overlay(
-            eye,
+        info = (
             [
                 f"yaw {np.degrees(state.yaw):+5.1f}  pitch {np.degrees(state.pitch):+5.1f}",
                 f"luomi {state.lid_open:.2f}  {'seuraa' if state.tracking else 'etsii'}",
             ]
             + (["kalibroitu (x poistaa)"] if calibration != (0.0, 0.0) else [])
-            + ([f"{fps:4.1f} fps"] if not fixed_dt else []),
+            + ([f"{fps:4.1f} fps"] if not fixed_dt else [])
         )
-        out = np.hstack([cam_view, eye]) if cam_view is not None else eye
+
+        if big_layout:
+            out = compose_fullscreen(eye, cam_view, info, window_size(WINDOW_SIZE), show_camera)
+        else:
+            side = cv2.resize(eye, (panel, panel)) if eye.shape[0] != panel else eye.copy()
+            _overlay(side, info)
+            out = side
+            if cam_view is not None and show_camera:
+                cam_small = cv2.resize(cam_view, (int(cam_view.shape[1] * panel / cam_view.shape[0]), panel))
+                out = np.hstack([cam_small, side])
 
         if args.record:
             if writer is None:
@@ -172,6 +197,11 @@ def main():
             elif key == ord("r"):
                 view_yaw = view_pitch = 0.0
                 renderer.set_view(0, 0)
+            elif key == ord("f") and big_layout:
+                fullscreen = not fullscreen
+                set_fullscreen(fullscreen)
+            elif key == ord("h"):
+                show_camera = not show_camera
             elif key == ord("b"):
                 controller.blink.trigger()
             elif key == ord("c") and raw_target is not None and live:
